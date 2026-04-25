@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Generador de Avatares AI</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome para iconos -->
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css" rel="stylesheet">
+    <!-- Configuración de Tailwind -->
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        gray: {
+                            850: '#1f2937',
+                            900: '#111827',
+                            950: '#030712',
+                        }
+                    },
+                    animation: {
+                        'fade-in': 'fadeIn 0.3s ease-out forwards',
+                        'modal-in': 'modalIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards',
+                    },
+                    keyframes: {
+                        fadeIn: {
+                            '0%': { opacity: '0', transform: 'translateY(10px)' },
+                            '100%': { opacity: '1', transform: 'translateY(0)' },
+                        },
+                        modalIn: {
+                            '0%': { opacity: '0', transform: 'scale(0.95)' },
+                            '100%': { opacity: '1', transform: 'scale(1)' },
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* Scrollbar personalizado */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #374151; border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: #4B5563; }
+        
+        /* Animación de "escribiendo" */
+        .typing-indicator span {
+            animation: blink 1.4s infinite both;
+            height: 6px; width: 6px; background-color: #9CA3AF; border-radius: 50%; display: inline-block; margin: 0 1px;
+        }
+        .typing-indicator span:nth-child(2) { animation-delay: 0.2s; }
+        .typing-indicator span:nth-child(3) { animation-delay: 0.4s; }
+        @keyframes blink { 0% { opacity: 0.2; } 20% { opacity: 1; } 100% { opacity: 0.2; } }
+    </style>
+</head>
+<body class="bg-gray-900 text-gray-100 h-screen flex flex-col font-sans antialiased overflow-hidden">
+
+    <!-- Header -->
+    <header class="bg-gray-950/80 backdrop-blur-md p-4 shadow-lg flex justify-between items-center border-b border-gray-800 z-10 relative">
+        <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-purple-600 flex items-center justify-center shadow-lg shadow-indigo-500/20">
+                <i class="fa-solid fa-wand-magic-sparkles text-white"></i>
+            </div>
+            <div>
+                <h1 class="text-xl font-bold bg-gradient-to-r from-indigo-400 to-purple-400 bg-clip-text text-transparent">AvatarGen</h1>
+                <div class="flex items-center gap-2">
+                    <div id="status-dot" class="w-2 h-2 rounded-full bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.8)]"></div>
+                    <p id="status-text" class="text-xs text-gray-400">API no configurada</p>
+                </div>
+            </div>
+        </div>
+        <button id="open-settings-btn" class="text-gray-400 hover:text-white hover:bg-gray-800 p-2 rounded-lg transition-all active:scale-95" title="Configurar API">
+            <i class="fa-solid fa-gear text-xl"></i>
+        </button>
+    </header>
+
+    <!-- Área de Chat -->
+    <main id="chat-container" class="flex-1 overflow-y-auto p-4 md:p-6 space-y-6 w-full max-w-4xl mx-auto scroll-smooth">
+        <!-- Mensaje de Bienvenida -->
+        <div class="flex gap-4 animate-fade-in">
+            <div class="w-8 h-8 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 flex-shrink-0 flex items-center justify-center mt-1 shadow-md">
+                <i class="fa-solid fa-robot text-sm text-white"></i>
+            </div>
+            <div class="bg-gray-800 p-4 rounded-2xl rounded-tl-none border border-gray-700 max-w-[85%] shadow-sm">
+                <p class="text-sm md:text-base leading-relaxed">¡Hola! Soy tu IA generadora de avatares. Para empezar, haz clic en el engranaje <i class="fa-solid fa-gear mx-1 text-gray-400"></i> de arriba y configura tu clave de Gemini API.</p>
+            </div>
+        </div>
+    </main>
+
+    <!-- Área de Input -->
+    <footer class="bg-gray-950/80 backdrop-blur-md p-4 border-t border-gray-800 relative z-10">
+        <div class="max-w-4xl mx-auto relative">
+            <form id="chat-form" class="flex gap-2 relative group">
+                <input type="text" id="user-input"
+                    class="w-full bg-gray-800/50 border border-gray-700 text-white rounded-xl pl-4 pr-14 py-4 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 transition-all placeholder-gray-500 shadow-inner"
+                    placeholder="Describe el avatar (Ej: Un gato astronauta cyberpunk)..." required autocomplete="off">
+                
+                <button type="submit" id="send-btn"
+                    class="absolute right-2 top-2 bottom-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-lg px-4 flex items-center justify-center transition-colors shadow-md disabled:opacity-50 disabled:cursor-not-allowed">
+                    <i class="fa-solid fa-paper-plane"></i>
+                </button>
+            </form>
+        </div>
+    </footer>
+
+    <!-- Modal de Configuración API -->
+    <div id="api-modal" class="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 hidden items-center justify-center p-4 transition-opacity duration-300 opacity-0">
+        <div class="bg-gray-900 border border-gray-700 rounded-2xl p-6 w-full max-w-md shadow-2xl scale-95 transition-transform duration-300" id="api-modal-content">
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-xl font-bold text-white flex items-center gap-2">
+                    <i class="fa-solid fa-key text-indigo-400"></i> Configuración API
+                </h2>
+                <button id="close-modal-icon" class="text-gray-400 hover:text-white transition-colors">
+                    <i class="fa-solid fa-xmark text-xl"></i>
+                </button>
+            </div>
+            
+            <p class="text-gray-400 text-sm mb-6 leading-relaxed">
+                Ingresa tu <strong>Gemini API Key</strong>. <br>
+                <span class="text-indigo-400 text-xs"><i class="fa-solid fa-shield-halved"></i> Por seguridad, esta clave solo vivirá en la memoria temporal. Si recargas la página, desaparecerá. No se guarda en ningún lado.</span>
+            </p>
+            
+            <form id="api-form">
+                <div class="relative mb-6">
+                    <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                        <i class="fa-solid fa-lock text-gray-500"></i>
+                    </div>
+                    <input type="password" id="api-key-input" 
+                        class="w-full bg-gray-800 border border-gray-700 text-white rounded-xl pl-10 pr-4 py-3 focus:ring-2 focus:ring-indigo-500 focus:border-transparent outline-none transition-all placeholder-gray-600 font-mono text-sm" 
+                        placeholder="AIzaSy..." required>
+                </div>
+                
+                <div class="flex justify-end gap-3">
+                    <button type="button" id="close-modal-btn" class="px-5 py-2.5 rounded-xl text-gray-300 hover:bg-gray-800 transition-colors font-medium">Cancelar</button>
+                    <button type="submit" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-medium transition-all shadow-lg shadow-indigo-500/25 active:scale-95 flex items-center gap-2">
+                        <i class="fa-solid fa-check"></i> Aplicar en Sesión
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Lógica JavaScript -->
+    <script>
+        // ==========================================
+        // ESTADO DE LA APLICACIÓN (Memoria volátil)
+        // ==========================================
+        let geminiApiKey = ""; // Solo vive en esta sesión, no se guarda.
+
+        // Elementos del DOM
+        const chatForm = document.getElementById('chat-form');
+        const userInput = document.getElementById('user-input');
+        const chatContainer = document.getElementById('chat-container');
+        const sendBtn = document.getElementById('send-btn');
+        
+        // Elementos del Modal
+        const modal = document.getElementById('api-modal');
+        const modalContent = document.getElementById('api-modal-content');
+        const openSettingsBtn = document.getElementById('open-settings-btn');
+        const closeModalBtn = document.getElementById('close-modal-btn');
+        const closeModalIcon = document.getElementById('close-modal-icon');
+        const apiForm = document.getElementById('api-form');
+        const apiKeyInput = document.getElementById('api-key-input');
+        
+        // Elementos de UI
+        const statusDot = document.getElementById('status-dot');
+        const statusText = document.getElementById('status-text');
+
+        // ==========================================
+        // LÓGICA DEL MODAL
+        // ==========================================
+        function openModal() {
+            modal.classList.remove('hidden');
+            // Pequeño timeout para que la transición de opacidad funcione
+            setTimeout(() => {
+                modal.classList.remove('opacity-0');
+                modalContent.classList.remove('scale-95');
+                apiKeyInput.focus();
+            }, 10);
+        }
+
+        function closeModal() {
+            modal.classList.add('opacity-0');
+            modalContent.classList.add('scale-95');
+            setTimeout(() => {
+                modal.classList.add('hidden');
+            }, 300);
+        }
+
+        openSettingsBtn.addEventListener('click', openModal);
+        closeModalBtn.addEventListener('click', closeModal);
+        closeModalIcon.addEventListener('click', closeModal);
+
+        // Guardar API en memoria local temporal
+        apiForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const key = apiKeyInput.value.trim();
+            if (key) {
+                geminiApiKey = key;
+                statusDot.classList.remove('bg-red-500', 'shadow-[0_0_8px_rgba(239,68,68,0.8)]');
+                statusDot.classList.add('bg-green-500', 'shadow-[0_0_8px_rgba(34,197,94,0.8)]');
+                statusText.textContent = "API conectada";
+                statusText.classList.remove('text-gray-400');
+                statusText.classList.add('text-green-400');
+                
+                // Mensaje de éxito en el chat
+                addMessage("✅ ¡Clave API configurada correctamente para esta sesión! ¿Qué avatar generamos hoy?", false);
+                
+                closeModal();
+                userInput.focus();
+            }
+        });
+
+        // ==========================================
+        // LÓGICA DEL CHAT Y UI
+        // ==========================================
+        
+        // Scroll hasta abajo
+        function scrollToBottom() {
+            chatContainer.scrollTo({
+                top: chatContainer.scrollHeight,
+                behavior: 'smooth'
+            });
+        }
+
+        function addMessage(text, isUser = false, imageUrl = null) {
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `flex gap-4 ${isUser ? 'flex-row-reverse' : ''} animate-fade-in mb-6`;
+
+            const iconClass = isUser 
+                ? 'bg-gray-700' 
+                : 'bg-gradient-to-br from-indigo-500 to-purple-600';
+            const icon = isUser ? '<i class="fa-solid fa-user text-sm text-white"></i>' : '<i class="fa-solid fa-robot text-sm text-white"></i>';
+            const bubbleClass = isUser 
+                ? 'bg-indigo-600 text-white rounded-2xl rounded-tr-none' 
+                : 'bg-gray-800 border border-gray-700 rounded-2xl rounded-tl-none';
+
+            // Convertir texto markdown simple a HTML si es necesario (negritas)
+            let formattedText = text.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+            
+            let contentHTML = `<p class="text-sm md:text-base leading-relaxed whitespace-pre-wrap">${formattedText}</p>`;
+            
+            // Renderizar imagen real si se provee la URL
+            if (imageUrl) {
+                contentHTML += `
+                <div class="mt-4 rounded-xl overflow-hidden border border-gray-700 bg-gray-900 relative group">
+                    <!-- Loader para la imagen -->
+                    <div class="absolute inset-0 flex justify-center items-center text-gray-500 z-0">
+                        <i class="fa-solid fa-circle-notch fa-spin text-2xl"></i>
+                    </div>
+                    <img src="${imageUrl}" alt="Avatar Generado" onload="this.style.opacity=1" style="opacity: 0; transition: opacity 0.5s;" class="w-full h-auto object-cover relative z-10">
+                    
+                    <!-- Overlay de botones al pasar el ratón -->
+                    <div class="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-3 z-20 backdrop-blur-sm">
+                        <a href="${imageUrl}" target="_blank" class="bg-gray-800 hover:bg-gray-700 text-white rounded-full w-10 h-10 flex items-center justify-center transition-transform hover:scale-110" title="Ver en HD">
+                            <i class="fa-solid fa-expand"></i>
+                        </a>
+                    </div>
+                </div>`;
+            }
+
+            messageDiv.innerHTML = `
+                <div class="w-8 h-8 rounded-full ${iconClass} flex-shrink-0 flex items-center justify-center mt-1 shadow-md">
+                    ${icon}
+                </div>
+                <div class="${bubbleClass} p-4 max-w-[85%] shadow-sm">
+                    ${contentHTML}
+                </div>
+            `;
+
+            chatContainer.appendChild(messageDiv);
+            scrollToBottom();
+            
+            // Scroll de nuevo en caso de que la imagen cargue y empuje el contenido
+            if (imageUrl) {
+                setTimeout(scrollToBottom, 500);
+            }
+        }
+
+        function showTypingIndicator() {
+            const indicatorDiv = document.createElement('div');
+            indicatorDiv.id = 'typing-indicator';
+            indicatorDiv.className = 'flex gap-4 mb-6 animate-fade-in';
+            indicatorDiv.innerHTML = `
+                <div class="w-8 h-8 rounded-full bg-gradient-to-br from-indigo-500 to-purple-600 flex-shrink-0 flex items-center justify-center mt-1 shadow-md">
+                    <i class="fa-solid fa-robot text-sm text-white"></i>
+                </div>
+                <div class="bg-gray-800 p-4 rounded-2xl rounded-tl-none border border-gray-700 shadow-sm flex items-center h-12">
+                    <div class="typing-indicator"><span></span><span></span><span></span></div>
+                </div>
+            `;
+            chatContainer.appendChild(indicatorDiv);
+            scrollToBottom();
+        }
+
+        function removeTypingIndicator() {
+            const indicator = document.getElementById('typing-indicator');
+            if (indicator) indicator.remove();
+        }
+
+        // ==========================================
+        // INTEGRACIÓN CON API GEMINI
+        // ==========================================
+        async function fetchGeminiResponse(userPrompt) {
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${geminiApiKey}`;
+            
+            // Le decimos a Gemini cómo comportarse
+            const systemPrompt = `Eres un asistente creativo de generación de avatares. 
+            El usuario te pide: "${userPrompt}".
+            1. Responde con un mensaje corto y entusiasta (máximo 2 líneas) confirmando que vas a crear el avatar.
+            2. Trata de describir brevemente lo que estás "creando".`;
+
+            try {
+                const response = await fetch(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        contents: [{ parts: [{ text: systemPrompt }] }]
+                    })
+                });
+
+                if (!response.ok) {
+                    if (response.status === 400 || response.status === 403) {
+                        throw new Error("Clave de API inválida o expirada.");
+                    }
+                    throw new Error(`Error del servidor: ${response.status}`);
+                }
+
+                const data = await response.json();
+                const botReply = data.candidates[0].content.parts[0].text;
+                
+                // Bonus mágico: Usamos un servicio gratuito de IA de imágenes sin API (Pollinations.ai)
+                // Usamos el prompt del usuario en inglés (o como lo haya escrito) para generar la imagen real.
+                const imagePrompt = encodeURIComponent(`Avatar portrait of ${userPrompt}, digital art, highly detailed, vivid colors, masterpiece`);
+                const imageUrl = `https://image.pollinations.ai/prompt/${imagePrompt}?width=512&height=512&nologo=true`;
+
+                removeTypingIndicator();
+                addMessage(botReply, false, imageUrl);
+
+            } catch (error) {
+                console.error(error);
+                removeTypingIndicator();
+                addMessage(`❌ **Error de conexión:** ${error.message} \nPor favor, verifica la configuración de tu API.`, false);
+            }
+        }
+
+        // Manejador del envío del formulario
+        chatForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const text = userInput.value.trim();
+            if (!text) return;
+
+            // Verificar si hay API key antes de hacer nada
+            if (!geminiApiKey) {
+                openModal();
+                // Destacar sutilmente el modal
+                setTimeout(() => {
+                    modalContent.classList.add('ring-4', 'ring-indigo-500/50');
+                    setTimeout(() => modalContent.classList.remove('ring-4', 'ring-indigo-500/50'), 1000);
+                }, 300);
+                return;
+            }
+
+            // Bloquear input
+            userInput.value = '';
+            userInput.disabled = true;
+            sendBtn.disabled = true;
+
+            // Mostrar el mensaje del usuario
+            addMessage(text, true);
+            
+            // Mostrar "escribiendo" y llamar a la API
+            showTypingIndicator();
+            await fetchGeminiResponse(text);
+            
+            // Desbloquear input
+            userInput.disabled = false;
+            sendBtn.disabled = false;
+            userInput.focus();
+        });
+    </script>
+</body>
+</html>
